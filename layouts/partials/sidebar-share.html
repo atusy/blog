@@ -1,0 +1,19 @@
+{{- $title := .Site.Title -}}
+{{- if .IsPage -}}
+  {{- $title = add .Title (add " | " $title) -}}
+{{- end -}}
+{{- /* Icons: Simple Icons via jsDelivr (pinned). Recolored with CSS mask since the SVGs are black. */ -}}
+{{- $icons := "https://cdn.jsdelivr.net/npm/simple-icons@13.21.0/icons" -}}
+<details open>
+<summary><h4>Share</h4></summary>
+  <p class="sns_share">
+    <style>
+      .sns_share a { display: inline-block; margin-right: .4em; }
+      .sns_share i { display: block; width: 32px; height: 32px; background-color: #6c757d; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
+      .sns_share a:hover i { background-color: #343a40; }
+    </style>
+    <a href="https://twitter.com/intent/tweet?url={{ .Permalink | urlquery }}&text={{ $title | urlquery }}" target="_blank" rel="noopener" title="Post on X" aria-label="Post on X"><i style="--icon:url({{ $icons }}/x.svg)"></i></a>
+    <a href="https://b.hatena.ne.jp/add?mode=confirm&url={{ .Permalink | urlquery }}&title={{ $title | urlquery }}" target="_blank" rel="noopener" title="Hatena Bookmark" aria-label="Hatena Bookmark"><i style="--icon:url({{ $icons }}/hatenabookmark.svg)"></i></a>
+    <a href="https://www.facebook.com/sharer.php?u={{ .Permalink | urlquery }}&t={{ $title | urlquery }}" target="_blank" rel="noopener" title="Facebook" aria-label="Facebook"><i style="--icon:url({{ $icons }}/facebook.svg)"></i></a>
+  </p>
+</details>
