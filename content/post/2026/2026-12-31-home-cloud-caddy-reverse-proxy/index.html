@@ -1,0 +1,174 @@
+---
+title: "Caddyで始めるおうちクラウドのhttps・サブドメイン化・コンテナネットワーク分離"
+author: atusy
+date: "2026-12-31"
+slug: home-cloud-caddy-reverse-proxy
+categories: [Tech]
+tags: [tailscale, caddy, cloudflare, podman]
+output:
+    blogdown::html_page:
+        md_extensions: +east_asian_line_breaks+task_lists
+highlightjs: [dockerfile, ini, yaml]
+mermaid: true
+---
+
+
+
+<p>2023年に<a href="/2023/05/12/tailscale-nextcloud/">Tailscale + Samba + NextCloudでおうちクラウド始めた</a>という記事を書きました。</p>
+<p>3年以上たち、サービスの見直しがてら、かつて自分の知識ではできなかったhttps化・サブドメイン化を行いました。</p>
+<p><a href="https://caddyserver.com">Caddy</a>や<a href="https://traefik.io">Traefik</a>といったリバースプロキシは、当時の私には理解が追い付かず断念していました。今はそれなりに理解できていて、自分自身の進化も感じてます。</p>
+<p>と言いつつ、作業はAIにおんぶにだっこ。</p>
+<p>進める過程でセキュリティ上の課題も見つかり、コンテナのネットワーク分離なども行いました。自分にない観点に気付けるのもAIの便利さですね。</p>
+<div id="httpsとサブドメインでvpn内のサービスを使いやすくする" class="section level1">
+<h1>httpsとサブドメインで、VPN内のサービスを使いやすくする</h1>
+<p>前回の記事では「VPNが暗号化を担うおかげでhttpsなしでNextCloudを運用できる」と書きました。通信の安全だけならその通りですが、パスキーのようにhttpsでないと使えない機能もあります。それに、サービスが増えてくると、どれが何番ポートだったか覚えていられません。</p>
+<p>独自ドメインじゃなくてよければ<a href="https://tailscale.com/kb/1312/serve">Tailscale Serve</a>もありますが、Tailscale提供のドメインは長くて覚えにくいです。</p>
+<p>どうせなら<code>https://files.vpn.example.com</code>のような覚えやすいURLにしたい。というわけで、CloudflareのDNSとCaddyを組み合わせます。</p>
+<div id="サブドメインをcaddyで自由に切ってサービスを増やしやすくする" class="section level2">
+<h2>サブドメインをCaddyで自由に切って、サービスを増やしやすくする</h2>
+<p>ドメインはCloudflareで管理しているので、次のAレコードを足します。</p>
+<table>
+<thead>
+<tr class="header">
+<th>タイプ</th>
+<th>名前</th>
+<th>値</th>
+<th>プロキシ</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>A</td>
+<td><code>*.vpn</code></td>
+<td>TailscaleノードのIPアドレス（<code>100.x.y.z</code>）</td>
+<td>DNSのみ</td>
+</tr>
+</tbody>
+</table>
+<p>名前は誰でも引けますが、行き先はVPN内のIPアドレスなので、VPNの外からは繋がりません。ワイルドカードだから、サービスが増えてもDNSはそのまま。
+Caddyに名前を足すだけで済みます。</p>
+</div>
+<div id="証明書の取得も更新もcaddyに任せる" class="section level2">
+<h2>証明書の取得も更新もCaddyに任せる</h2>
+<p>Let’s EncryptからVPNの中には接続できないので、よくあるHTTP経由の認証は使えません。代わりに、DNSにレコードを書いてドメインの持ち主だと示すDNS-01チャレンジを使います。</p>
+<p>Caddyには、これをCloudflareのAPIで自動化する<a href="https://github.com/caddy-dns/cloudflare">プラグイン</a>があります。公式イメージには入っていないので、自分でビルドします。</p>
+<pre class="dockerfile"><code>FROM docker.io/library/caddy:2.11.9-builder-alpine AS builder
+RUN xcaddy build v2.11.9 --with github.com/caddy-dns/cloudflare@v0.2.4
+
+FROM docker.io/library/caddy:2.11.9-alpine
+COPY --from=builder /usr/bin/caddy /usr/bin/caddy</code></pre>
+<p>このCaddyを、Tailscaleコンテナとネットワークを共有する形で動かします。あとはCaddyfileを書くだけ。</p>
+<pre><code>{
+	admin off # 理由は後述
+	default_bind 127.0.0.1
+	acme_dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+}
+
+# ワイルドカード証明書を取得しつつ、知らない名前は切断する
+*.vpn.example.com {
+	abort
+}
+
+files.vpn.example.com {
+	reverse_proxy localhost:8080
+}</code></pre>
+<p>ワイルドカード証明書が1枚あれば全サービスで使えるので、サービスを増やす時は、最後のようなブロックを1つ足すだけです。</p>
+<p>しかも、個々のサブドメインが証明書の公開ログに載らないという、ちょっと嬉しいおまけもあります。</p>
+</div>
+</div>
+<div id="コンテナのネットワークを分離して脆弱性による被害拡大を防ぐ" class="section level1">
+<h1>コンテナのネットワークを分離して、脆弱性による被害拡大を防ぐ</h1>
+<p>ここまででも十分便利ですが、せっかくCaddyを置いたので、セキュリティも見直しました。</p>
+<p>当時は、SambaもNextCloudもTailscaleコンテナのネットワークに相乗りさせていました。</p>
+<pre class="mermaid"><code>flowchart LR
+  device[自分の端末] --&gt;|全ポート| tailscale
+  subgraph shared[同じネットワーク（localhostでお互いに届く）]
+    tailscale[Tailscale] --&gt; samba[Samba]
+    tailscale --&gt; nextcloud[NextCloud]
+  end</code></pre>
+<p>Docker Composeの設定はこんな感じです。</p>
+<pre class="yaml"><code>services:
+    tailscale:
+        image: tailscale/tailscale
+    nextcloud-app:
+        image: nextcloud
+        network_mode: service:tailscale</code></pre>
+<p>VPN内での公開が手軽で気に入っていましたが、2点の課題があるとAIに知らされました。</p>
+<ul>
+<li>どれか1つが破られると、<code>localhost</code>経由で同じネットワークの他のサービスも侵害されるおそれがある</li>
+<li>うっかりポートを開いたサービスは、そのままVPN内に公開される</li>
+</ul>
+<p>Caddyが入口になれば、各サービスが相乗りする必要はもうありません。
+Tailscaleのネットワークに残すのはCaddyだけにして、他のサービスはCaddy経由でしか触れないようにします。最終的には、こうなりました。</p>
+<pre class="mermaid"><code>flowchart LR
+  device[自分の端末] --&gt;|80/443だけ| tailscale
+  subgraph entrance[入口のネットワーク]
+    tailscale[Tailscale] --&gt; caddy[Caddy]
+  end
+  subgraph none1[ネットワークなし]
+    files[FileBrowser（ファイル）]
+  end
+  subgraph none2[ネットワークなし]
+    photos[Immich（写真）]
+  end
+  caddy --&gt;|Unixソケット| files
+  caddy --&gt;|Unixソケット| photos</code></pre>
+<p>Tailscaleのアクセス制御（ACL）でも、VPNから届くポートを80番と443番だけに絞りました。</p>
+<div id="サービスからネットワークを取り上げて抜け道をなくす" class="section level2">
+<h2>サービスからネットワークを取り上げて、抜け道をなくす</h2>
+<p>実は、さきほどの図では、サービスに「ネットワークなし」と書いています。ネットワークを分けるだけだと、次のような抜け道が残るからです。</p>
+<ul>
+<li>破られたサービスから、インターネットや家のLANに出ていける</li>
+<li>同じマシンの他のプロセスからは、Caddyを通さずに直接アクセスできる</li>
+</ul>
+<p>そこで、いっそサービスからネットワークを取り上げてしまいます。ファイルを介して通信できる、Unixソケットの出番です。</p>
+<p>たとえばブラウザで使えるファイラーの<a href="https://github.com/gtsteffaniak/filebrowser">FileBrowser Quantum</a>なら、設定ファイルでソケットを指定し、Caddyと共有します。</p>
+<pre class="yaml"><code>http:
+    socket: /run/filebrowser/filebrowser.sock
+    socketFileMode: &quot;0660&quot;</code></pre>
+<p>そしてコンテナは<code>Network=none</code>で動かします。今はDocker ComposeからPodmanのQuadletに乗り換えたので、systemdのユニット風に書きます（抜粋）。</p>
+<pre class="ini"><code># filebrowser.container
+[Container]
+Image=docker.io/gtstef/filebrowser:2.1.1-stable
+Network=none
+GroupAdd=1601
+Volume=/srv/sockets/filebrowser:/run/filebrowser
+
+# caddy.container
+[Container]
+Pod=tailscale.pod
+GroupAdd=1601
+Volume=/srv/sockets/filebrowser:/run/filebrowser</code></pre>
+<p><code>1601</code>はソケットのディレクトリを開くためだけのグループで、FileBrowserとCaddyだけが属しています。</p>
+<p>Caddyfileの転送先もソケットに変えます。</p>
+<pre><code>files.vpn.example.com {
+	reverse_proxy unix//run/filebrowser/filebrowser.sock
+}</code></pre>
+<p>これでFileBrowserからは、インターネットにもLANにも隣のコンテナにも繋がりません。仮に破られても、触れるのは渡してあるファイルだけです。逆に、FileBrowserにアクセスできるのも、ソケットを共有しているCaddyだけです。</p>
+<p>外部との通信が必要だったり、ソケットに対応していなかったりするサービスには、専用のネットワークを用意しています。</p>
+</div>
+<div id="caddyの管理apiは切っておく" class="section level2">
+<h2>Caddyの管理APIは切っておく</h2>
+<p>Caddyfileの例でさらっと触れた<code>admin off</code>は、管理APIを切るオプションです。</p>
+<p>TailscaleのコンテナはデフォルトだとVPNから来た通信を<code>localhost</code>に流すので、<strong>ACLで絞っていなければ、<code>localhost</code>で待ち受けているものは全てVPN内に公開されます</strong>。
+<code>default_bind 127.0.0.1</code>でサイトを公開できるのも、このおかげです。</p>
+<p>一方で、Caddyは<code>localhost:2019</code>で認証なしの管理APIも開きます。
+ACLで止めているとはいえ、うっかり緩めるとVPN内の誰でも設定を書き換えられてしまいます。二重の備えとして、<code>admin off</code>で切っておきましょう。</p>
+<p>管理APIを切ると<code>caddy reload</code>は使えなくなりますが、代わりに<code>SIGUSR1</code>を送れば設定を読み直してくれます。
+Quadletなら<code>ReloadSignal=SIGUSR1</code>と書いておくと、<code>systemctl reload</code>で済むので便利です。</p>
+</div>
+</div>
+<div id="enjoy" class="section level1">
+<h1>ENJOY!</h1>
+<p>やりたかったことができて大満足です。</p>
+<p>セキュリティ面は、語っておいてなんですが、どうせVPN内だし過剰かなという思いもあります。</p>
+<p>一方で、私にない観点が多く、学びになりました。書いてる中で深めた理解もいっぱいです。</p>
+<p>これこそ自前で運用したり、ブログを書いたりする魅力ですね。</p>
+<p>他にも色んな変更を加えたので、そのあたりの話もまたしたいなと思います。</p>
+<ul>
+<li>Podman + Quadletによるコンテナ運用</li>
+<li>SambaとWebサービスの切り離し</li>
+<li>NextCloudからのサービス移行</li>
+</ul>
+<p>などなど。またお会いしましょう！よいお年を！！</p>
+</div>

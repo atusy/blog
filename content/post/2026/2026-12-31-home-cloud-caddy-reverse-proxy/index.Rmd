@@ -1,0 +1,227 @@
+---
+title: "Caddyで始めるおうちクラウドのhttps・サブドメイン化・コンテナネットワーク分離"
+author: atusy
+date: "2026-12-31"
+slug: home-cloud-caddy-reverse-proxy
+categories: [Tech]
+tags: [tailscale, caddy, cloudflare, podman]
+output:
+    blogdown::html_page:
+        md_extensions: +east_asian_line_breaks+task_lists
+highlightjs: [dockerfile, ini, yaml]
+mermaid: true
+---
+
+2023年に[Tailscale + Samba + NextCloudでおうちクラウド始めた](/2023/05/12/tailscale-nextcloud/)という記事を書きました。
+
+3年以上たち、サービスの見直しがてら、かつて自分の知識ではできなかったhttps化・サブドメイン化を行いました。
+
+[Caddy](https://caddyserver.com)や[Traefik](https://traefik.io)といったリバースプロキシは、当時の私には理解が追い付かず断念していました。
+今はそれなりに理解できていて、自分自身の進化も感じてます。
+
+と言いつつ、作業はAIにおんぶにだっこ。
+
+進める過程でセキュリティ上の課題も見つかり、コンテナのネットワーク分離なども行いました。
+自分にない観点に気付けるのもAIの便利さですね。
+
+# httpsとサブドメインで、VPN内のサービスを使いやすくする
+
+前回の記事では「VPNが暗号化を担うおかげでhttpsなしでNextCloudを運用できる」と書きました。
+通信の安全だけならその通りですが、パスキーのようにhttpsでないと使えない機能もあります。
+それに、サービスが増えてくると、どれが何番ポートだったか覚えていられません。
+
+独自ドメインじゃなくてよければ[Tailscale Serve](https://tailscale.com/kb/1312/serve)もありますが、Tailscale提供のドメインは長くて覚えにくいです。
+
+どうせなら`https://files.vpn.example.com`のような覚えやすいURLにしたい。
+というわけで、CloudflareのDNSとCaddyを組み合わせます。
+
+## サブドメインをCaddyで自由に切って、サービスを増やしやすくする
+
+ドメインはCloudflareで管理しているので、次のAレコードを足します。
+
+| タイプ | 名前 | 値 | プロキシ |
+| --- | --- | --- | --- |
+| A | `*.vpn` | TailscaleノードのIPアドレス（`100.x.y.z`） | DNSのみ |
+
+名前は誰でも引けますが、行き先はVPN内のIPアドレスなので、VPNの外からは繋がりません。
+ワイルドカードだから、サービスが増えてもDNSはそのまま。
+Caddyに名前を足すだけで済みます。
+
+## 証明書の取得も更新もCaddyに任せる
+
+Let's EncryptからVPNの中には接続できないので、よくあるHTTP経由の認証は使えません。
+代わりに、DNSにレコードを書いてドメインの持ち主だと示すDNS-01チャレンジを使います。
+
+Caddyには、これをCloudflareのAPIで自動化する[プラグイン](https://github.com/caddy-dns/cloudflare)があります。
+公式イメージには入っていないので、自分でビルドします。
+
+```dockerfile
+FROM docker.io/library/caddy:2.11.9-builder-alpine AS builder
+RUN xcaddy build v2.11.9 --with github.com/caddy-dns/cloudflare@v0.2.4
+
+FROM docker.io/library/caddy:2.11.9-alpine
+COPY --from=builder /usr/bin/caddy /usr/bin/caddy
+```
+
+このCaddyを、Tailscaleコンテナとネットワークを共有する形で動かします。
+あとはCaddyfileを書くだけ。
+
+```
+{
+	admin off # 理由は後述
+	default_bind 127.0.0.1
+	acme_dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+}
+
+# ワイルドカード証明書を取得しつつ、知らない名前は切断する
+*.vpn.example.com {
+	abort
+}
+
+files.vpn.example.com {
+	reverse_proxy localhost:8080
+}
+```
+
+ワイルドカード証明書が1枚あれば全サービスで使えるので、サービスを増やす時は、最後のようなブロックを1つ足すだけです。
+
+しかも、個々のサブドメインが証明書の公開ログに載らないという、ちょっと嬉しいおまけもあります。
+
+# コンテナのネットワークを分離して、脆弱性による被害拡大を防ぐ
+
+ここまででも十分便利ですが、せっかくCaddyを置いたので、セキュリティも見直しました。
+
+当時は、SambaもNextCloudもTailscaleコンテナのネットワークに相乗りさせていました。
+
+```mermaid
+flowchart LR
+  device[自分の端末] -->|全ポート| tailscale
+  subgraph shared[同じネットワーク（localhostでお互いに届く）]
+    tailscale[Tailscale] --> samba[Samba]
+    tailscale --> nextcloud[NextCloud]
+  end
+```
+
+Docker Composeの設定はこんな感じです。
+
+```yaml
+services:
+    tailscale:
+        image: tailscale/tailscale
+    nextcloud-app:
+        image: nextcloud
+        network_mode: service:tailscale
+```
+
+VPN内での公開が手軽で気に入っていましたが、2点の課題があるとAIに知らされました。
+
+* どれか1つが破られると、`localhost`経由で同じネットワークの他のサービスも侵害されるおそれがある
+* うっかりポートを開いたサービスは、そのままVPN内に公開される
+
+Caddyが入口になれば、各サービスが相乗りする必要はもうありません。
+Tailscaleのネットワークに残すのはCaddyだけにして、他のサービスはCaddy経由でしか触れないようにします。
+最終的には、こうなりました。
+
+```mermaid
+flowchart LR
+  device[自分の端末] -->|80/443だけ| tailscale
+  subgraph entrance[入口のネットワーク]
+    tailscale[Tailscale] --> caddy[Caddy]
+  end
+  subgraph none1[ネットワークなし]
+    files[FileBrowser（ファイル）]
+  end
+  subgraph none2[ネットワークなし]
+    photos[Immich（写真）]
+  end
+  caddy -->|Unixソケット| files
+  caddy -->|Unixソケット| photos
+```
+
+Tailscaleのアクセス制御（ACL）でも、VPNから届くポートを80番と443番だけに絞りました。
+
+## サービスからネットワークを取り上げて、抜け道をなくす
+
+実は、さきほどの図では、サービスに「ネットワークなし」と書いています。
+ネットワークを分けるだけだと、次のような抜け道が残るからです。
+
+* 破られたサービスから、インターネットや家のLANに出ていける
+* 同じマシンの他のプロセスからは、Caddyを通さずに直接アクセスできる
+
+そこで、いっそサービスからネットワークを取り上げてしまいます。
+ファイルを介して通信できる、Unixソケットの出番です。
+
+たとえばブラウザで使えるファイラーの[FileBrowser Quantum](https://github.com/gtsteffaniak/filebrowser)なら、設定ファイルでソケットを指定し、Caddyと共有します。
+
+```yaml
+http:
+    socket: /run/filebrowser/filebrowser.sock
+    socketFileMode: "0660"
+```
+
+そしてコンテナは`Network=none`で動かします。
+今はDocker ComposeからPodmanのQuadletに乗り換えたので、systemdのユニット風に書きます（抜粋）。
+
+```ini
+# filebrowser.container
+[Container]
+Image=docker.io/gtstef/filebrowser:2.1.1-stable
+Network=none
+GroupAdd=1601
+Volume=/srv/sockets/filebrowser:/run/filebrowser
+
+# caddy.container
+[Container]
+Pod=tailscale.pod
+GroupAdd=1601
+Volume=/srv/sockets/filebrowser:/run/filebrowser
+```
+
+`1601`はソケットのディレクトリを開くためだけのグループで、FileBrowserとCaddyだけが属しています。
+
+Caddyfileの転送先もソケットに変えます。
+
+```
+files.vpn.example.com {
+	reverse_proxy unix//run/filebrowser/filebrowser.sock
+}
+```
+
+これでFileBrowserからは、インターネットにもLANにも隣のコンテナにも繋がりません。
+仮に破られても、触れるのは渡してあるファイルだけです。
+逆に、FileBrowserにアクセスできるのも、ソケットを共有しているCaddyだけです。
+
+外部との通信が必要だったり、ソケットに対応していなかったりするサービスには、専用のネットワークを用意しています。
+
+## Caddyの管理APIは切っておく
+
+Caddyfileの例でさらっと触れた`admin off`は、管理APIを切るオプションです。
+
+TailscaleのコンテナはデフォルトだとVPNから来た通信を`localhost`に流すので、**ACLで絞っていなければ、`localhost`で待ち受けているものは全てVPN内に公開されます**。
+`default_bind 127.0.0.1`でサイトを公開できるのも、このおかげです。
+
+一方で、Caddyは`localhost:2019`で認証なしの管理APIも開きます。
+ACLで止めているとはいえ、うっかり緩めるとVPN内の誰でも設定を書き換えられてしまいます。
+二重の備えとして、`admin off`で切っておきましょう。
+
+管理APIを切ると`caddy reload`は使えなくなりますが、代わりに`SIGUSR1`を送れば設定を読み直してくれます。
+Quadletなら`ReloadSignal=SIGUSR1`と書いておくと、`systemctl reload`で済むので便利です。
+
+# ENJOY!
+
+やりたかったことができて大満足です。
+
+セキュリティ面は、語っておいてなんですが、どうせVPN内だし過剰かなという思いもあります。
+
+一方で、私にない観点が多く、学びになりました。
+書いてる中で深めた理解もいっぱいです。
+
+これこそ自前で運用したり、ブログを書いたりする魅力ですね。
+
+他にも色んな変更を加えたので、そのあたりの話もまたしたいなと思います。
+
+* Podman + Quadletによるコンテナ運用
+* SambaとWebサービスの切り離し
+* NextCloudからのサービス移行
+
+などなど。またお会いしましょう！よいお年を！！
