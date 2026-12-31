@@ -10,6 +10,9 @@ output:
         md_extensions: +east_asian_line_breaks+task_lists
 highlightjs: [dockerfile, ini, yaml]
 mermaid: true
+summary: |
+    3年前は理解が追い付かず断念したリバースプロキシに、AIの力を借りて再挑戦しました。
+    覚えやすいURLが手に入っただけでなく、自分では気付けなかったセキュリティの抜け道まで塞げて、大満足です。
 ---
 
 2023年に[Tailscale + Samba + NextCloudでおうちクラウド始めた](/2023/05/12/tailscale-nextcloud/)という記事を書きました。
