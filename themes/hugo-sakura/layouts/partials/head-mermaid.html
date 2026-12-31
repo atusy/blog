@@ -1,0 +1,13 @@
+{{- if .Param "mermaid" -}}
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@13.0.0/dist/mermaid.esm.min.mjs";
+
+// Pandoc wraps the source in <code>, which Mermaid would read as a part of the diagram.
+// Unwrapping it here, not in the HTML, leaves readable source if Mermaid cannot be loaded.
+document.querySelectorAll("pre.mermaid > code").forEach((code) => {
+  code.parentElement.textContent = code.textContent;
+});
+mermaid.initialize({ startOnLoad: false, theme: "neutral" });
+await mermaid.run({ querySelector: "pre.mermaid" });
+</script>
+{{- end }}
