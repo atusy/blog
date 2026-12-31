@@ -1,0 +1,474 @@
+/* Sakura.css v1.3.1
+ * ================
+ * Minimal css theme.
+ * Project: https://github.com/oxalorg/sakura/
+ */
+
+/* Body */
+
+html {
+  --sakura-blossom: #1d7484;
+  --sakura-fade: #982c61;
+  --sakura-text: #4a4a4a;
+  --sakura-bg: #f9f9f9;
+  --sakura-bg-alt: #f1f1f1;
+
+  font-size: 62.5%; /* 1rem = 10px at the default 16px browser size. */
+  font-family: -apple-system, "BlinkMacSystemFont",
+    "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif,
+    "Segoe UI Emoji";
+}
+
+body {
+  font-size: 1.8rem;
+  line-height: 1.618;
+  max-width: 38em;
+  margin: auto;
+  color: var(--sakura-text);
+  background-color: var(--sakura-bg);
+  padding: 13px;
+}
+
+@media (max-width: 684px) {
+  body {
+    font-size: 1.53rem; /* 85% of 1.8rem */
+  }
+}
+
+@media (max-width: 382px) {
+  body {
+    font-size: 1.35rem; /* 75% of 1.8rem */
+  }
+}
+
+h1, h2, h3, h4, h5, h6 {
+  line-height: 1.1;
+  font-family: inherit;
+  font-weight: 700;
+  margin-top: 3rem;
+  margin-bottom: 1.5rem;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+  -ms-word-break: break-all;
+  word-break: break-word;
+}
+
+h1 { font-size: 2.35em; }
+h2 { font-size: 2em; }
+h3 { font-size: 1.75em; }
+h4 { font-size: 1.5em; }
+h5 { font-size: 1.25em; }
+h6 { font-size: 1em; }
+
+p {
+  margin-top: 0px;
+  margin-bottom: 2.5rem;
+}
+
+small, sub, sup {
+  font-size: 75%;
+}
+
+hr {
+  border-color: var(--sakura-blossom);
+}
+
+a {
+  text-decoration: none;
+  color: var(--sakura-blossom);
+}
+
+a:hover {
+  color: var(--sakura-fade);
+  border-bottom: 2px solid var(--sakura-text);
+}
+
+a:visited {
+  /* Blossom with HSL lightness lowered by 10 percentage points. */
+  color: rgb(7.7700645476%, 31.0802581902%, 35.3671903544%);
+}
+
+ul {
+  padding-left: 1.4em;
+  margin-top: 0px;
+  margin-bottom: 2.5rem;
+}
+
+li {
+  margin-bottom: 0.4em;
+}
+
+blockquote {
+  margin-left: 0px;
+  margin-right: 0px;
+  padding-left: 1em;
+  padding-top: 0.8em;
+  padding-bottom: 0.8em;
+  padding-right: 0.8em;
+  border-left: 5px solid var(--sakura-blossom);
+  margin-bottom: 2.5rem;
+  background-color: var(--sakura-bg-alt);
+}
+
+blockquote p {
+  margin-bottom: 0;
+}
+
+img, video {
+  height: auto;
+  max-width: 100%;
+  margin-top: 0px;
+  margin-bottom: 2.5rem;
+}
+
+/* Pre and Code */
+
+pre {
+  background-color: var(--sakura-bg-alt);
+  display: block;
+  padding: 1em;
+  overflow-x: auto;
+  margin-top: 0px;
+  margin-bottom: 2.5rem;
+  font-size: 0.9em;
+}
+
+code {
+  font-size: 0.9em;
+  padding: 0 0.5em;
+  background-color: var(--sakura-bg-alt);
+  white-space: pre-wrap;
+}
+
+pre > code {
+  padding: 0;
+  background-color: transparent;
+  white-space: pre;
+  font-size: 1em;
+}
+
+/* Tables */
+
+table {
+  text-align: justify;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+td, th {
+  padding: 0.5em;
+  border-bottom: 1px solid var(--sakura-bg-alt);
+}
+
+/* Buttons, forms and input */
+
+input, textarea {
+  border: 1px solid var(--sakura-text);
+}
+
+input:focus, textarea:focus {
+  border: 1px solid var(--sakura-blossom);
+}
+
+textarea {
+  width: 100%;
+}
+
+.button,
+button,
+input[type=submit],
+input[type=reset],
+input[type=button] {
+  display: inline-block;
+  padding: 5px 10px;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  background-color: var(--sakura-blossom);
+  color: var(--sakura-bg);
+  border-radius: 1px;
+  border: 1px solid var(--sakura-blossom);
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.button[disabled],
+button[disabled],
+input[type=submit][disabled],
+input[type=reset][disabled],
+input[type=button][disabled] {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.button:focus:enabled,
+.button:hover:enabled,
+button:focus:enabled,
+button:hover:enabled,
+input[type=submit]:focus:enabled,
+input[type=submit]:hover:enabled,
+input[type=reset]:focus:enabled,
+input[type=reset]:hover:enabled,
+input[type=button]:focus:enabled,
+input[type=button]:hover:enabled {
+  background-color: var(--sakura-fade);
+  border-color: var(--sakura-fade);
+  color: var(--sakura-bg);
+  outline: 0;
+}
+
+textarea, select, input {
+  color: var(--sakura-text);
+  padding: 6px 10px; /* The 6px vertically centers text on FF, ignored by Webkit */
+  margin-bottom: 10px;
+  background-color: var(--sakura-bg-alt);
+  border: 1px solid var(--sakura-bg-alt);
+  border-radius: 4px;
+  box-shadow: none;
+  box-sizing: border-box;
+}
+
+textarea:focus, select:focus, input:focus {
+  border: 1px solid var(--sakura-blossom);
+  outline: 0;
+}
+
+input[type=checkbox]:focus {
+  outline: 1px dotted var(--sakura-blossom);
+}
+
+label, legend, fieldset {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+
+/* Blog overrides */
+
+body {
+  max-width: 100rem;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-weight: 500;
+}
+
+h1 code, h2 code, h3 code, h4 code, h5 code, h6 code {
+  font: inherit;
+  background-color: inherit;
+  padding: 0;
+}
+
+code {
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono",
+    Menlo, monospace, "Apple Color Emoji", "Segoe UI Emoji",
+    "Segoe UI Symbol", "Noto Color Emoji";
+}
+
+table {
+  margin-bottom: 2.5rem;
+  text-align: left;
+}
+
+p img {
+  margin: 0;
+}
+
+.justify-content-center {
+  text-align: center;
+}
+
+/* Header and sidebar */
+
+#site-header, .blog-summary {
+  margin: 3rem 0 4rem 0;
+}
+
+#site-header {
+  position: relative;
+}
+
+#site-header h1 {
+  margin: 0;
+}
+
+#site-header img {
+  margin: 0;
+  width: 1.2em;
+  vertical-align: bottom;
+}
+
+main > :first-child, .blog-post-title {
+  margin-top: 0;
+}
+
+a:hover {
+  border: none;
+  text-decoration: underline currentColor solid;
+  text-decoration-thickness: 2px;
+}
+
+#site-header a, #site-sidebar a, .blog-summary a, .blog-post-title a {
+  color: inherit;
+}
+
+#site-sidebar, #site-sidebar footer, .blog-post {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: var(--sakura-blossom) solid 2px;
+}
+
+#site-sidebar footer {
+  border-top-color: var(--sakura-text);
+}
+
+#translations {
+  background-color: var(--sakura-bg);
+  position: absolute;
+  right: 0;
+  top: -2rem;
+}
+
+#translations summary {
+  display: block;
+  text-align: right;
+  width: auto;
+  margin: auto;
+}
+
+#translations summary:hover {
+  cursor: pointer;
+}
+
+#translations ul {
+  padding: 0;
+}
+
+#translations li {
+  list-style-type: none;
+  margin: 0;
+}
+
+#TOC {
+  margin: 3rem;
+}
+
+summary h4 {
+  display: inline-block;
+  margin: 0;
+}
+
+details[open] summary h4 {
+  margin-bottom: 1.5rem;
+}
+
+/* Navigation and taxonomies */
+
+#site-footer > nav,
+.blog-pagination,
+.blog-post-taxonomies {
+  margin: 2.5rem 0;
+}
+
+#site-footer > nav > ul,
+.blog-pagination > ul,
+.blog-post-taxonomies > ul {
+  padding: 0;
+}
+
+#site-footer > nav > ul > li,
+.blog-pagination > ul > li,
+.blog-post-taxonomies > ul > li {
+  list-style: none;
+  display: inline-block;
+}
+
+.blog-post-taxonomies {
+  margin: 0;
+}
+
+.blog-post-taxonomies > ul {
+  display: inline;
+}
+
+.blog-post-taxonomies > ul > li {
+  margin: 0;
+}
+
+.blog-post-taxonomies > ul > li::after {
+  content: " /";
+}
+
+.blog-post-taxonomies > ul > li:last-child::after {
+  content: none;
+}
+
+.page-item, .page-item.disabled:hover {
+  text-align: center;
+  border: solid 1px #ccc;
+  background-color: transparent;
+}
+
+.page-item:hover {
+  background-color: #eee;
+}
+
+.page-item.active {
+  background-color: #ddd;
+}
+
+.page-link {
+  display: block;
+  border: none;
+  color: inherit;
+  padding: 0.5rem 1rem;
+}
+
+/* Print and wide screens */
+
+@media print {
+  body {
+    max-width: unset;
+  }
+
+  #site-sidebar, #site-footer {
+    display: none;
+  }
+}
+
+/* Main (100rem) + sidebar (30rem) + gap (3rem) = 133rem.
+   The breakpoint is 133rem / 1.5; media queries use the initial font size. */
+@media screen and (min-width: 88.6666666667rem) {
+  body {
+    max-width: 133rem;
+    padding-left: 0;
+    padding-right: 0;
+    display: grid;
+    grid-template-areas:
+      "head head"
+      "main side"
+      "foot side";
+    grid-template-columns: 100rem 30rem;
+    grid-template-rows: auto auto 1fr;
+    grid-column-gap: 3rem;
+  }
+
+  #site-header {
+    grid-area: head;
+  }
+
+  main {
+    grid-area: main;
+  }
+
+  #site-footer {
+    grid-area: foot;
+  }
+
+  #site-sidebar {
+    grid-area: side;
+    margin: 0;
+    padding: 0;
+    border: none;
+  }
+}

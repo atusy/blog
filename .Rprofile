@@ -9,6 +9,5 @@ options(
   blogdown.files_filter = function(x, ...) {
     x[!grepl(".*/examples/.*", x)]
   },
-  # NOTE: requires hugo-extended e.g., `mise x hugo@extended_0.123.0` -- hugo server
-  blogdown.hugo.version = "0.137.1"
+  blogdown.hugo.version = readLines(".hugo-version", n = 1L)
 )

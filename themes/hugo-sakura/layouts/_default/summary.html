@@ -4,7 +4,9 @@
         {{ partial "post-date" . }}
         {{ partial "post-categories" . }}
     </header>
-    {{ if not .Truncated }}
+    {{/* Auto summaries of blogdown HTML can include scripts and post-relative images. */}}
+    {{ $autoHTML := and (eq .File.Ext "html") (eq .Markup.Render.Summary.Type "auto") }}
+    {{ if not (or .Truncated $autoHTML) }}
         {{ .Summary }}
     {{ end }}
 </article>
