@@ -1,3 +1,5 @@
+@use "sass:math";
+
 $color-blossom: #1d7484;
 $color-fade: #982c61;
 
@@ -15,7 +17,7 @@ $width-main: 100rem;
 $width-side: 30rem;
 $width-gap: 3rem;
 $width-grid: $width-main + $width-side + $width-gap;
-$min-width-screen: $width-grid / 1.5 ;
+$min-width-screen: math.div($width-grid, 1.5);
 
 @import "main";
 @import "custom";

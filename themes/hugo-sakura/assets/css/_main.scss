@@ -4,6 +4,8 @@
  * Project: https://github.com/oxalorg/sakura/
  */
 
+@use "sass:color";
+
 /* Body */
 
 html {
@@ -80,7 +82,7 @@ a {
     }
 
     &:visited {
-        color: darken($color-blossom, 10%);
+        color: color.adjust($color-blossom, $lightness: -10%);
     }
 
 }

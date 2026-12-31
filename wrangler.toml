@@ -3,6 +3,6 @@ pages_build_output_dir = "public"
 compatibility_date = "2021-11-02"
 
 [env.preview.vars]
-HUGO_VERSION = "0.137.1"
+HUGO_VERSION = "0.173.2"
 [env.production.vars]
-HUGO_VERSION = "0.137.1"
+HUGO_VERSION = "0.173.2"
